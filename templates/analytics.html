@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Email Analytics</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body id="appBody" class="analytics-page">
+<div class="app-shell">
+    <aside class="left-nav">
+        <h2>Mail AI</h2>
+        <a href="/" class="nav-link">Inbox Classifier</a>
+        <a href="/analytics" class="nav-link active">Analytics</a>
+    </aside>
+
+    <main class="main-panel">
+        <header class="panel-header">
+            <h1>Analytics Dashboard</h1>
+            <p>Live model usage and feedback quality metrics.</p>
+        </header>
+
+        <section class="card metrics-grid">
+            <div class="metric-item">
+                <h4>Total Predictions</h4>
+                <p>{{ stats.total_predictions }}</p>
+            </div>
+            <div class="metric-item">
+                <h4>Feedback Total</h4>
+                <p>{{ stats.feedback_total }}</p>
+            </div>
+            <div class="metric-item">
+                <h4>Feedback Accuracy</h4>
+                <p>{{ accuracy }}%</p>
+            </div>
+            <div class="metric-item">
+                <h4>Last Updated</h4>
+                <p>{{ stats.last_updated or "Not yet" }}</p>
+            </div>
+            <div class="metric-item">
+                <h4>LLM Calls</h4>
+                <p>{{ llm_usage.total_calls or 0 }}</p>
+            </div>
+            <div class="metric-item">
+                <h4>Total Tokens</h4>
+                <p>{{ llm_usage.total_tokens or 0 }}</p>
+            </div>
+            <div class="metric-item">
+                <h4>Estimated Cost (USD)</h4>
+                <p>${{ "%.6f"|format(llm_usage.estimated_cost_usd or 0) }}</p>
+            </div>
+        </section>
+
+        <section class="card">
+            <h3>Label Distribution</h3>
+            {% for row in chart_rows %}
+            <div class="bar-row">
+                <div class="bar-label">{{ row.label }} ({{ row.count }})</div>
+                <div class="bar-track">
+                    <div class="bar-fill" style="width: {{ row.percent }}%;"></div>
+                </div>
+                <div class="bar-percent">{{ row.percent }}%</div>
+            </div>
+            {% endfor %}
+        </section>
+
+        <section class="card">
+            <h3>Feedback Accuracy Graph</h3>
+            <canvas id="accuracyCanvas" width="900" height="260"></canvas>
+            <p class="graph-note">Trend is updated each time you click 👍 or 👎.</p>
+        </section>
+
+        <section class="card">
+            <h3>Provider Token Breakdown</h3>
+            <div class="table-wrap">
+                <table class="usage-table">
+                    <thead>
+                        <tr>
+                            <th>Provider</th>
+                            <th>Calls</th>
+                            <th>Prompt Tokens</th>
+                            <th>Completion Tokens</th>
+                            <th>Total Tokens</th>
+                            <th>Estimated Cost (USD)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for provider, row in llm_usage.provider_breakdown.items() %}
+                        <tr>
+                            <td>{{ provider|upper }}</td>
+                            <td>{{ row.calls }}</td>
+                            <td>{{ row.prompt_tokens }}</td>
+                            <td>{{ row.completion_tokens }}</td>
+                            <td>{{ row.total_tokens }}</td>
+                            <td>${{ "%.6f"|format(row.estimated_cost_usd or 0) }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="card">
+            <h3>Recent LLM Calls</h3>
+            <div class="table-wrap">
+                <table class="usage-table">
+                    <thead>
+                        <tr>
+                            <th>Time</th>
+                            <th>Provider</th>
+                            <th>Model</th>
+                            <th>Total Tokens</th>
+                            <th>Estimated Cost (USD)</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% if llm_usage.recent_calls %}
+                            {% for row in llm_usage.recent_calls|reverse %}
+                            <tr>
+                                <td>{{ row.time }}</td>
+                                <td>{{ row.provider|upper }}</td>
+                                <td>{{ row.model }}</td>
+                                <td>{{ row.total_tokens }}</td>
+                                <td>${{ "%.6f"|format(row.estimated_cost_usd or 0) }}</td>
+                                <td>{{ row.status }}</td>
+                            </tr>
+                            {% endfor %}
+                        {% else %}
+                            <tr>
+                                <td colspan="6">No LLM calls yet. Run at least one request in LLM mode.</td>
+                            </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+</div>
+
+<script>
+const points = {{ accuracy_history|tojson }};
+const canvas = document.getElementById("accuracyCanvas");
+
+if (canvas && points.length > 0) {
+    const ctx = canvas.getContext("2d");
+    const padding = { left: 46, right: 14, top: 16, bottom: 34 };
+    const w = canvas.width;
+    const h = canvas.height;
+    const graphW = w - padding.left - padding.right;
+    const graphH = h - padding.top - padding.bottom;
+
+    ctx.clearRect(0, 0, w, h);
+    ctx.strokeStyle = "rgba(120,140,160,0.35)";
+    ctx.lineWidth = 1;
+
+    for (let i = 0; i <= 5; i++) {
+        const y = padding.top + (graphH / 5) * i;
+        ctx.beginPath();
+        ctx.moveTo(padding.left, y);
+        ctx.lineTo(w - padding.right, y);
+        ctx.stroke();
+
+        const value = 100 - (i * 20);
+        ctx.fillStyle = "#7a8c9b";
+        ctx.font = "12px Segoe UI";
+        ctx.fillText(value + "%", 8, y + 4);
+    }
+
+    ctx.strokeStyle = "#0b6bcb";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+
+    points.forEach((point, index) => {
+        const x = padding.left + (graphW * index) / Math.max(points.length - 1, 1);
+        const y = padding.top + graphH - (Math.max(0, Math.min(100, point.accuracy)) / 100) * graphH;
+        if (index === 0) {
+            ctx.moveTo(x, y);
+        } else {
+            ctx.lineTo(x, y);
+        }
+    });
+    ctx.stroke();
+
+    ctx.fillStyle = "#0b6bcb";
+    points.forEach((point, index) => {
+        const x = padding.left + (graphW * index) / Math.max(points.length - 1, 1);
+        const y = padding.top + graphH - (Math.max(0, Math.min(100, point.accuracy)) / 100) * graphH;
+        ctx.beginPath();
+        ctx.arc(x, y, 3, 0, Math.PI * 2);
+        ctx.fill();
+    });
+
+    ctx.fillStyle = "#7a8c9b";
+    ctx.font = "12px Segoe UI";
+    if (points.length > 0) {
+        ctx.fillText(points[0].t, padding.left, h - 10);
+        ctx.fillText(points[points.length - 1].t, w - 90, h - 10);
+    }
+} else if (canvas) {
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#7a8c9b";
+    ctx.font = "15px Segoe UI";
+    ctx.fillText("No feedback points yet. Submit feedback to build accuracy graph.", 24, 120);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Email AI Agent Pro</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body id="appBody">
+<div class="app-shell">
+    <aside class="left-nav">
+        <h2>Mail AI</h2>
+        <a href="/" class="nav-link active">Inbox Classifier</a>
+        <a href="/analytics" class="nav-link">Analytics</a>
+        <button id="themeToggle" type="button" class="secondary-btn">Dark mode 🌙</button>
+    </aside>
+
+    <main class="main-panel">
+        <header class="panel-header">
+            <h1>📧 Email AI Agent</h1>
+            <p>Classify emails, generate smart replies, and improve with feedback.</p>
+        </header>
+
+        <section class="card">
+            <form method="POST" id="classifyForm">
+                <label for="email"><strong>Email Content</strong></label>
+                <textarea id="email" name="email" rows="8" placeholder="Paste or speak an email here...">{{ email_text }}</textarea>
+
+                <div class="mode-row">
+                    <label for="reply_mode"><strong>Reply Engine</strong></label>
+                    <select id="reply_mode" name="reply_mode" class="label-select">
+                        <option value="local" {% if reply_mode == "local" %}selected{% endif %}>Local smart template reply</option>
+                        <option value="llm" {% if reply_mode == "llm" %}selected{% endif %}>Real LLM-generated reply (API key)</option>
+                    </select>
+                </div>
+
+                <div class="mode-row">
+                    <label for="provider"><strong>LLM Provider</strong></label>
+                    <select id="provider" name="provider" class="label-select">
+                        {% for p in valid_providers %}
+                        <option value="{{ p }}" {% if provider == p %}selected{% endif %}>{{ p|upper }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <p class="feedback-message">
+                    Keys available:
+                    OPENAI={{ "yes" if provider_keys.get("openai") else "no" }} |
+                    GROQ={{ "yes" if provider_keys.get("groq") else "no" }} |
+                    GEMINI={{ "yes" if provider_keys.get("gemini") else "no" }}
+                </p>
+
+                <div class="action-row">
+                    <button type="submit" class="primary-btn">Classify Email</button>
+                    <button type="button" id="voiceBtn" class="secondary-btn">Voice input 🎤</button>
+                </div>
+            </form>
+        </section>
+
+        {% if prediction %}
+        <section class="card result-card">
+            <h3>Prediction: <span class="pill">{{ prediction }}</span></h3>
+            <p><strong>Smart Reply:</strong> {{ reply }}</p>
+            <p class="feedback-message"><strong>Source:</strong> {{ reply_source }}</p>
+            <div class="action-row">
+                <button type="button" id="speakReply" class="primary-btn">Speak Reply 🔊</button>
+            </div>
+
+            <div class="feedback-box">
+                <p>Was this prediction correct?</p>
+                <button type="button" id="thumbsUp" class="secondary-btn">👍 Correct</button>
+                <button type="button" id="thumbsDown" class="secondary-btn">👎 Wrong</button>
+                <select id="correctLabel" class="label-select">
+                    {% for label in valid_labels %}
+                    <option value="{{ label }}">{{ label }}</option>
+                    {% endfor %}
+                </select>
+                <p id="feedbackMessage" class="feedback-message"></p>
+            </div>
+        </section>
+        {% endif %}
+    </main>
+</div>
+
+<script>
+const body = document.getElementById("appBody");
+const themeToggle = document.getElementById("themeToggle");
+const savedTheme = localStorage.getItem("theme");
+if (savedTheme === "dark") {
+    body.classList.add("dark");
+}
+
+themeToggle.addEventListener("click", () => {
+    body.classList.toggle("dark");
+    const mode = body.classList.contains("dark") ? "dark" : "light";
+    localStorage.setItem("theme", mode);
+});
+
+const voiceBtn = document.getElementById("voiceBtn");
+const emailInput = document.getElementById("email");
+if (voiceBtn && (window.SpeechRecognition || window.webkitSpeechRecognition)) {
+    voiceBtn.addEventListener("click", () => {
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        const recognition = new SpeechRecognition();
+        recognition.lang = "en-US";
+        recognition.start();
+
+        recognition.onresult = (event) => {
+            const transcript = event.results[0][0].transcript;
+            emailInput.value = transcript;
+        };
+    });
+} else if (voiceBtn) {
+    voiceBtn.disabled = true;
+    voiceBtn.textContent = "Voice input not supported";
+}
+
+async function sendFeedback(type) {
+    const feedbackMessage = document.getElementById("feedbackMessage");
+    const correctLabel = document.getElementById("correctLabel").value;
+
+    const form = new FormData();
+    form.append("email", {{ email_text|tojson }});
+    form.append("predicted_label", {{ prediction|tojson }});
+    form.append("feedback", type);
+    form.append("correct_label", correctLabel);
+
+    const response = await fetch("/feedback", {
+        method: "POST",
+        body: form
+    });
+
+    const data = await response.json();
+    feedbackMessage.textContent = data.message || "Feedback received.";
+}
+
+const thumbsUp = document.getElementById("thumbsUp");
+const thumbsDown = document.getElementById("thumbsDown");
+
+if (thumbsUp) {
+    thumbsUp.addEventListener("click", () => sendFeedback("up"));
+}
+if (thumbsDown) {
+    thumbsDown.addEventListener("click", () => sendFeedback("down"));
+}
+
+const speakReplyBtn = document.getElementById("speakReply");
+if (speakReplyBtn && "speechSynthesis" in window) {
+    speakReplyBtn.addEventListener("click", () => {
+        const text = {{ reply|tojson }};
+        if (!text) return;
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = "en-US";
+        utterance.rate = 1;
+        utterance.pitch = 1;
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.speak(utterance);
+    });
+} else if (speakReplyBtn) {
+    speakReplyBtn.disabled = true;
+    speakReplyBtn.textContent = "Voice reply unavailable";
+}
+</script>
+</body>
+</html>

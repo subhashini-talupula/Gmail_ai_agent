@@ -1,0 +1,50 @@
+{
+  "total_predictions": 9,
+  "label_counts": {
+    "urgent": 0,
+    "work": 0,
+    "personal": 9,
+    "spam": 0
+  },
+  "feedback_total": 1,
+  "feedback_correct": 1,
+  "feedback_wrong": 0,
+  "accuracy_history": [
+    {
+      "t": "12:36:35",
+      "accuracy": 100.0
+    }
+  ],
+  "llm_usage": {
+    "total_calls": 0,
+    "total_prompt_tokens": 0,
+    "total_completion_tokens": 0,
+    "total_tokens": 0,
+    "estimated_cost_usd": 0.0,
+    "provider_breakdown": {
+      "openai": {
+        "calls": 0,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "total_tokens": 0,
+        "estimated_cost_usd": 0.0
+      },
+      "groq": {
+        "calls": 0,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "total_tokens": 0,
+        "estimated_cost_usd": 0.0
+      },
+      "gemini": {
+        "calls": 0,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "total_tokens": 0,
+        "estimated_cost_usd": 0.0
+      }
+    },
+    "recent_calls": []
+  },
+  "last_updated": "2026-04-05T12:36:35"
+}
